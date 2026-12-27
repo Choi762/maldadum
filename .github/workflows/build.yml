@@ -1,0 +1,31 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add $env:TARGET
+      - run: cargo test --target $env:TARGET
+      - run: cargo build --release --target $env:TARGET
+      - name: 압축
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+)').Matches[0].Groups[1].Value
+          Compress-Archive -Path "target/$env:TARGET/release/MalDadum.exe", "사용법.md" -DestinationPath "MalDadum-$v.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MalDadum
+          path: MalDadum-*.zip
+      - name: 배포
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item MalDadum-*.zip) --title "말다듬이 $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes
